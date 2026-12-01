@@ -4,6 +4,7 @@ description: "Set up keyless authentication from GitHub Actions to GCP with Work
 category: "security-iam"
 tags: ["github-actions", "workload-identity-federation", "terraform", "iam", "oidc", "devsecops"]
 publishDate: 2026-10-07
+updatedDate: 2026-12-01
 draft: false
 featured: true
 series: "keyless-ci"
@@ -39,6 +40,15 @@ auditable credentials — and prove it works.
   3 = reference.)
 
 `GitHub repo → GitHub Actions → OIDC token → GCP STS → short-lived credentials → GCP APIs`
+
+<Callout type="note" title="Update, 1 December 2026: GitHub immutable OIDC subjects">
+GitHub now includes the owner and repository IDs in the OIDC `sub` claim, for
+example `repo:owner@OWNER_ID/repo@REPO_ID:environment:production`.
+`attribute.repository` still contains `OWNER/REPO`, so repository-scoped
+bindings keep working. Any IAM binding that pins
+`principal://.../subject/repo:OWNER/REPO:...` must be updated: bind on
+`attribute.repository`, or use the exact immutable subject.
+</Callout>
 
 ## Why this matters in production
 
@@ -302,7 +312,7 @@ If it fails, the error almost always maps to one of these:
 | `Could not fetch the default credentials` | Missing `id-token: write` | Add the permission to the job |
 | `The audience ... is invalid` | Token `aud` doesn't match the provider's allowed audiences | Leave `allowed_audiences` unset — the default expects the token `aud` to equal the full provider resource name. If you set a custom audience in the workflow, add it here too |
 | `IAM Service Account Credentials API has not been used` | `iamcredentials.googleapis.com` not enabled | Enable it (and `sts.googleapis.com`) |
-| `principal ... not found` | Used `principal://` instead of `principalSet://` | Repo principals are **`principalSet`** |
+| `principal ... not found` / impersonation denied | Subject binding uses the old `repo:ORG/REPO` format, or the wrong principal type | Use `principalSet://.../attribute.repository/ORG/REPO`; if you need `principal://`, use the exact immutable `sub` with owner/repo IDs |
 | `Invalid provider` / `NOT_FOUND` | Wrong provider path in the workflow | Use `terraform output -raw workload_identity_provider` verbatim |
 | Condition never matches | `attribute_condition` references a claim that isn't in `attribute_mapping` (e.g. `assertion.repository_name`) | Keep the mapping key and the condition in sync — both use `assertion.repository` |
 
@@ -494,13 +504,16 @@ Narrow the IAM member to the environment-scoped subject as a second lock:
 resource "google_service_account_iam_member" "wif_user" {
   service_account_id = google_service_account.github_ci.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/subject/repo:ORG/REPO:environment:production"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/ORG/REPO"
 }
 ```
 
-`principal://` (a specific subject) is tighter than `principalSet://` (an
-attribute set): it answers "which exact workflow runs can impersonate this SA?"
-with one auditable value.
+`principal://` can be tighter, but only when it matches the exact subject GitHub
+presents. Since the subject now includes owner and repository IDs, the stable
+choice is to bind on `attribute.repository` and keep the environment pin in the
+provider's `attribute_condition`. The provider rejects a token without the
+`environment` claim before IAM is evaluated, so the service account still only
+accepts the protected environment.
 
 ### 3. Pool granularity: pick by scale signal
 
