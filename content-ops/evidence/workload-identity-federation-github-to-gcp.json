@@ -1,0 +1,13 @@
+{
+  "slug": "workload-identity-federation-github-to-gcp",
+  "run_id": "wif-immutable-subject-20261201",
+  "recorded_at_utc": "2026-12-01T15:05:00+00:00",
+  "source_snapshot": "GitHub Actions run 46673032224 (old subject denied) and run 46673547751 (attribute.repository success)",
+  "source_commit": "100dcae",
+  "source_commit_note": "Success run used the test branch workflow at 100dcae; the failure run used 8cb59d8. The test branch was deleted after capture.",
+  "limits": [
+    "One public repository and one disposable WIF pool.",
+    "The service account had no project roles; only token issuance was tested.",
+    "The immutable subject format is current as of 1 December 2026."
+  ]
+}

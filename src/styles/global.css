@@ -133,7 +133,7 @@ main.container { flex: 1 0 auto; padding-top: 1.75rem; padding-bottom: 1rem; }
 .prose table { border-collapse: collapse; width: 100%; font-size: 0.92rem; display: block; overflow-x: auto; }
 .prose th, .prose td { border: 1px solid var(--border); padding: 0.5rem 0.75rem; text-align: left; }
 .prose th { background: var(--bg-soft); }
-.prose :not(pre) > code { background: var(--bg-code); border: 1px solid var(--border); border-radius: 4px; padding: 0.1rem 0.35rem; font-family: var(--mono); font-size: 0.86em; }
+.prose :not(pre) > code { background: var(--bg-code); border: 1px solid var(--border); border-radius: 4px; padding: 0.1rem 0.35rem; font-family: var(--mono); font-size: 0.86em; overflow-wrap: anywhere; }
 
 /* Code blocks + copy */
 .code-wrap { position: relative; margin: 1.25rem 0; }

@@ -1,0 +1,39 @@
+name: wif-immutable-test
+
+on:
+  push:
+    branches: [test-wif-immutable]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  auth:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Show OIDC subject
+        shell: bash
+        run: |
+          AUDIENCE="//iam.googleapis.com/projects/353662139603/locations/global/workloadIdentityPools/wif-immutable-test/providers/github"
+          ENCODED=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$AUDIENCE")
+          TOKEN_JSON=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$ENCODED")
+          TOKEN=$(echo "$TOKEN_JSON" | jq -r .value)
+          echo "$TOKEN" | cut -d. -f2 | base64 -d 2>/dev/null | jq -r '.sub'
+
+      - name: Show OIDC claims
+        shell: bash
+        run: |
+          AUDIENCE="//iam.googleapis.com/projects/353662139603/locations/global/workloadIdentityPools/wif-immutable-test/providers/github"
+          ENCODED=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$AUDIENCE")
+          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$ENCODED" | jq -r .value)
+          echo "$TOKEN" | cut -d. -f2 | base64 -d 2>/dev/null | jq '{sub, repository, repository_owner, ref, environment, aud, iss}'
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/353662139603/locations/global/workloadIdentityPools/wif-immutable-test/providers/github
+          service_account: wif-immutable-test@gcp-proof-platform.iam.gserviceaccount.com
+
+      - name: Prove impersonation
+        run: gcloud auth print-access-token > /dev/null && echo "access token issued"

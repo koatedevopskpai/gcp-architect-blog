@@ -1,0 +1,37 @@
+{
+  "run_id": "wif-immutable-subject-20261201",
+  "recorded_at_utc": "2026-12-01T15:05:00+00:00",
+  "source_snapshot": "GitHub Actions run 46673032224 (old subject denied) and run 46673547751 (attribute.repository success)",
+  "source_commit": "100dcae",
+  "source_commit_note": "Success run used the test branch workflow at 100dcae; the failure run used 8cb59d8. The test branch was deleted after capture.",
+  "result": null,
+  "skips": [],
+  "claims": {},
+  "limits": [
+    "One public repository and one disposable WIF pool.",
+    "The service account had no project roles; only token issuance was tested.",
+    "The immutable subject format is current as of 1 December 2026."
+  ],
+  "artifacts": [
+    {
+      "path": "failure-2026-12-01.log",
+      "sha256": "a1d3707700a70a4d9f801bf2e1bb71d3ff6a6e470deb43434c2170faa4da3a89",
+      "bytes": 903
+    },
+    {
+      "path": "README.md",
+      "sha256": "62c28be7aa96f7187d1f4f8fcedb3cf459d8dc5c9d711d84ca79a85652a4cee4",
+      "bytes": 2271
+    },
+    {
+      "path": "success-2026-12-01.log",
+      "sha256": "35894d3412f8d96ed6fa86d021eaaba9e189197ad36b7b0361c1f408c9d2219b",
+      "bytes": 671
+    },
+    {
+      "path": "wif-immutable-test.yml",
+      "sha256": "1395da57494991d26d5be2900e0e9ac113621acda5e99369d457f214c823f1d4",
+      "bytes": 1807
+    }
+  ]
+}

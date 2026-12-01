@@ -1,0 +1,19 @@
+# GitHub Actions run 46673547751
+# Repository: koatedevopskpai/gcp-architect-blog
+# Branch: test-wif-immutable
+# Workflow: wif-immutable-test
+# Result: success
+
+Show OIDC subject:
+repo:koatedevopskpai@301555429/gcp-architect-blog@1409081470:ref:refs/heads/test-wif-immutable
+
+Show OIDC claims:
+{
+  "sub": "repo:koatedevopskpai@301555429/gcp-architect-blog@1409081470:ref:refs/heads/test-wif-immutable",
+  "repository": "koatedevopskpai/gcp-architect-blog",
+  "repository_owner": "koatedevopskpai",
+  "aud": "//iam.googleapis.com/projects/353662139603/locations/global/workloadIdentityPools/wif-immutable-test/providers/github"
+}
+
+Prove impersonation:
+access token issued

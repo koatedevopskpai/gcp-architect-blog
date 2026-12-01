@@ -1,0 +1,26 @@
+# GitHub Actions run 46673032224, attempt 1
+# Repository: koatedevopskpai/gcp-architect-blog
+# Branch: test-wif-immutable
+# Workflow: wif-immutable-test
+# Result: failed at token issuance
+
+Show OIDC subject:
+repo:koatedevopskpai@301555429/gcp-architect-blog@1409081470:ref:refs/heads/test-wif-immutable
+
+Prove impersonation:
+ERROR: (gcloud.auth.print-access-token) There was a problem refreshing your current auth tokens:
+('Unable to acquire impersonated credentials', '{
+  "error": {
+    "code": 403,
+    "message": "Permission 'iam.serviceAccounts.getAccessToken' denied on resource (or it may not exist).",
+    "status": "PERMISSION_DENIED",
+    "details": [{
+      "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+      "reason": "IAM_PERMISSION_DENIED",
+      "domain": "iam.googleapis.com",
+      "metadata": {
+        "permission": "iam.serviceAccounts.getAccessToken"
+      }
+    }]
+  }
+}')
