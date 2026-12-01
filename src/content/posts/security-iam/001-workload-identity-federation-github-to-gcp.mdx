@@ -13,7 +13,7 @@ impact: 5
 demand: 5
 confidence: 5
 effort: 2
-proofTier: 2
+proofTier: 1
 requiresOrg: false
 codeRepo: "https://github.com/koatedevopskpai/gcp-architect-blog/tree/main/examples/workload-identity-federation-github-to-gcp"
 ---
@@ -35,9 +35,9 @@ auditable credentials — and prove it works.
 - **What you get:** working Terraform (pool, provider, attribute condition,
   least-privilege service account), a keyless workflow, a failure-mode table,
   and a revocation playbook.
-- **Proof level:** **tier 2** — the Terraform applies for real and the workflow
-  authenticates for real. (Tiers: 1 = live run with metrics, 2 = code applied,
-  3 = reference.)
+- **Proof level:** **tier 1** — a live GitHub Actions run shows the old subject
+  failing and the attribute binding succeeding. (Tiers: 1 = live run with metrics,
+  2 = code applied, 3 = reference.)
 
 `GitHub repo → GitHub Actions → OIDC token → GCP STS → short-lived credentials → GCP APIs`
 
@@ -49,6 +49,20 @@ bindings keep working. Any IAM binding that pins
 `principal://.../subject/repo:OWNER/REPO:...` must be updated: bind on
 `attribute.repository`, or use the exact immutable subject.
 </Callout>
+
+<figure>
+  <img
+    src="/images/workload-identity-federation-github-to-gcp/classic-vs-immutable.svg"
+    alt="Two panels compare the classic GitHub OIDC subject with the immutable subject. The classic subject matches a principal subject binding. The immutable subject does not, but attribute.repository still matches."
+    width="560"
+    height="1000"
+    loading="lazy"
+  />
+  <figcaption>
+    Illustrated summary: only the subject became immutable. <code>attribute.repository</code>
+    still carries <code>ORG/REPO</code>.
+  </figcaption>
+</figure>
 
 ## Why this matters in production
 
@@ -514,6 +528,27 @@ choice is to bind on `attribute.repository` and keep the environment pin in the
 provider's `attribute_condition`. The provider rejects a token without the
 `environment` claim before IAM is evaluated, so the service account still only
 accepts the protected environment.
+
+### Receipt: the old subject fails, the attribute binding works
+
+I tested this on 1 December 2026 with a disposable WIF pool and a service account with no
+project roles. The token's `sub` was:
+
+```text
+repo:koatedevopskpai@301555429/gcp-architect-blog@1409081470:ref:refs/heads/test-wif-immutable
+```
+
+| Binding | Result |
+|---|---|
+| `principal://.../subject/repo:ORG/REPO:...` | `403 PERMISSION_DENIED` on `iam.serviceAccounts.getAccessToken` |
+| `principalSet://.../attribute.repository/ORG/REPO` | `access token issued` |
+
+The `repository` claim remained `koatedevopskpai/gcp-architect-blog`; only `sub` changed.
+The [evidence manifest](/evidence/workload-identity-federation-github-to-gcp/manifest.json)
+contains the failure and success logs and the test workflow. The
+[failure run](https://github.com/koatedevopskpai/gcp-architect-blog/actions/runs/46673032224)
+and [success run](https://github.com/koatedevopskpai/gcp-architect-blog/actions/runs/46673547751)
+are public. The GCP pool, provider and service account were deleted after capture.
 
 ### 3. Pool granularity: pick by scale signal
 
