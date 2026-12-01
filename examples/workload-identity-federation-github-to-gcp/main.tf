@@ -19,6 +19,16 @@ variable "github_repo" {
   type        = string
 }
 
+variable "github_repository_id" {
+  description = "Numeric GitHub repository ID (not the repository name)"
+  type        = string
+}
+
+variable "github_repository_owner_id" {
+  description = "Numeric GitHub owner or organization ID"
+  type        = string
+}
+
 variable "pool_id" {
   description = "Workload identity pool id"
   type        = string
@@ -70,14 +80,16 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   display_name                       = "GitHub OIDC provider"
 
   attribute_mapping = {
-    "google.subject"       = "assertion.sub"
-    "attribute.actor"      = "assertion.actor"
-    "attribute.repository" = "assertion.repository"
-    "attribute.ref"        = "assertion.ref"
+    "google.subject"                = "assertion.sub"
+    "attribute.actor"               = "assertion.actor"
+    "attribute.repository"          = "assertion.repository"
+    "attribute.repository_id"       = "assertion.repository_id"
+    "attribute.repository_owner_id" = "assertion.repository_owner_id"
+    "attribute.ref"                 = "assertion.ref"
   }
 
-  # Security boundary: only this repository may federate.
-  attribute_condition = "assertion.repository == '${var.github_repo}'"
+  # Security boundary: only this repository and its immutable IDs may federate.
+  attribute_condition = "assertion.repository == '${var.github_repo}' && assertion.repository_id == '${var.github_repository_id}' && assertion.repository_owner_id == '${var.github_repository_owner_id}'"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"

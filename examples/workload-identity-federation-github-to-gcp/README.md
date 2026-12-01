@@ -7,19 +7,29 @@ Companion code for the post:
 
 ## What it creates
 
-- A Workload Identity Pool + GitHub OIDC provider (trust locked to one repo via
-  an `attribute_condition`).
+- A Workload Identity Pool + GitHub OIDC provider (trust locked to one repo and
+  its immutable IDs via an `attribute_condition`).
 - A least-privilege service account impersonated by the workflow.
 - An IAM binding (`roles/iam.workloadIdentityUser`) on the repository principal.
 
 ## Usage
+
+Get the numeric IDs. Repository and owner names can be reused; the IDs cannot.
+
+```bash
+gh api repos/OWNER/REPO --jq '"github_repository_id=\(.id) github_repository_owner_id=\(.owner.id)"'
+```
 
 ```bash
 gcloud auth application-default login
 gcloud config set project YOUR_PROJECT_ID
 
 terraform init
-terraform apply -var="project_id=YOUR_PROJECT_ID" -var="github_repo=OWNER/REPO"
+terraform apply \
+  -var="project_id=YOUR_PROJECT_ID" \
+  -var="github_repo=OWNER/REPO" \
+  -var="github_repository_id=REPO_ID" \
+  -var="github_repository_owner_id=OWNER_ID"
 
 # Values for the GitHub Actions auth step:
 terraform output -json auth_snippet
@@ -36,5 +46,9 @@ charge.
 ## Teardown
 
 ```bash
-terraform destroy -var="project_id=YOUR_PROJECT_ID" -var="github_repo=OWNER/REPO"
+terraform destroy \
+  -var="project_id=YOUR_PROJECT_ID" \
+  -var="github_repo=OWNER/REPO" \
+  -var="github_repository_id=REPO_ID" \
+  -var="github_repository_owner_id=OWNER_ID"
 ```
