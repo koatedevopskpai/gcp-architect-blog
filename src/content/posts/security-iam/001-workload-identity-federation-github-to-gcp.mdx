@@ -42,12 +42,19 @@ auditable credentials — and prove it works.
 `GitHub repo → GitHub Actions → OIDC token → GCP STS → short-lived credentials → GCP APIs`
 
 <Callout type="note" title="Update, 1 December 2026: GitHub immutable OIDC subjects">
-GitHub now includes the owner and repository IDs in the OIDC `sub` claim, for
-example `repo:owner@OWNER_ID/repo@REPO_ID:environment:production`.
+GitHub uses immutable `sub` claims for repositories created after 15 July 2026,
+repositories that opt in, and repositories renamed or transferred after that
+date. The format includes owner and repository IDs, for example
+`repo:owner@OWNER_ID/repo@REPO_ID:environment:production`. Older repositories
+that have not opted in can still present the classic format, and GitHub
+Enterprise Server is excluded. Inspect the actual `sub` before changing trust.
+See [GitHub's OIDC reference](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims).
+
 `attribute.repository` still contains `OWNER/REPO`, so repository-scoped
 bindings keep working. Any IAM binding that pins
-`principal://.../subject/repo:OWNER/REPO:...` must be updated: bind on
-`attribute.repository`, or use the exact immutable subject.
+`principal://.../subject/repo:OWNER/REPO:...` must use the format the repository
+actually presents: bind on `attribute.repository`, or use the exact immutable
+subject.
 </Callout>
 
 <figure>
@@ -59,8 +66,9 @@ bindings keep working. Any IAM binding that pins
     loading="lazy"
   />
   <figcaption>
-    Illustrated summary: only the subject became immutable. <code>attribute.repository</code>
-    still carries <code>ORG/REPO</code>.
+    Illustrated summary: for repositories using immutable subjects, only the subject
+    changed. <code>attribute.repository</code> still carries <code>ORG/REPO</code>; pair
+    it with the numeric repository IDs for name-reuse protection.
   </figcaption>
 </figure>
 
@@ -81,7 +89,7 @@ What that changes day to day:
 |---|---|---|
 | Credential lifetime | Months to years | ~1 hour (short-lived) |
 | Rotation | Manual, easy to forget | None — nothing to rotate |
-| Blast radius if leaked | Whole project, usable from anywhere | Nothing to steal |
+| Blast radius if leaked | Whole project, usable from anywhere | Short-lived bearer token; replayable until expiry if stolen |
 | Audit trail | "a service account was used" | Repo, branch, workflow, actor in the OIDC claims |
 | Scope | Usually broad (`editor`) | One repo, one SA, explicit roles |
 | Security review / compliance | Compensating controls required | Native — no static credentials |
@@ -156,14 +164,16 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   display_name                       = "GitHub OIDC provider"
 
   attribute_mapping = {
-    "google.subject"       = "assertion.sub"
-    "attribute.actor"      = "assertion.actor"
-    "attribute.repository" = "assertion.repository"
-    "attribute.ref"        = "assertion.ref"
+    "google.subject"                = "assertion.sub"
+    "attribute.actor"               = "assertion.actor"
+    "attribute.repository"          = "assertion.repository"
+    "attribute.repository_id"       = "assertion.repository_id"
+    "attribute.repository_owner_id" = "assertion.repository_owner_id"
+    "attribute.ref"                 = "assertion.ref"
   }
 
-  # Lock the trust down to a single repository.
-  attribute_condition = "assertion.repository == 'OWNER/REPO'"
+  # Lock the trust down to a single repository and its immutable IDs.
+  attribute_condition = "assertion.repository == 'OWNER/REPO' && assertion.repository_id == 'REPO_ID' && assertion.repository_owner_id == 'OWNER_ID'"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -175,6 +185,13 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 Without `attribute_condition`, *any* GitHub repository in the world can present a
 token to this provider. The condition is what turns "GitHub" into "my repository
 on this branch". **Treat it as mandatory.**
+</Callout>
+
+<Callout type="warn" title="Names can be reused; IDs cannot">
+Map `attribute.repository_id` and `attribute.repository_owner_id` and include
+them in `attribute_condition`. Google recommends the numeric IDs because a
+deleted or renamed repository name can be claimed by a different owner. The live
+receipt below proves the attribute binding, not namespace-reuse resistance.
 </Callout>
 
 <Callout type="tip" title="HCL vs CEL quoting">
@@ -383,29 +400,44 @@ dashboard so token exchange volume is visible at a glance.
 
 When you need to cut access, do the smallest thing that fixes it:
 
+<Callout type="warn" title="Correction: revocation is not instant">
+An earlier version of this section said deleting the binding was immediate
+revocation. It stops new impersonation; a service-account access token that was
+already issued remains valid until expiry. Use the containment steps below if an
+active token may be loose.
+</Callout>
+
 | Situation | Action | Effect |
 |---|---|---|
-| One repo is compromised | Tighten `attribute_condition` (pin branch or environment) | Only that repo loses access |
-| A whole repo must be cut off | Delete the `google_service_account_iam_member` binding | That repo can no longer impersonate |
-| Suspected provider abuse | Disable/delete the pool provider | All repos using it lose access |
-| Contain everything | Delete the pool | Every federated identity is gone |
-| SA may have other users | Disable/rotate the service account | Isolates the CI identity |
+| One repo is compromised | Tighten `attribute_condition` (pin branch or environment) | Future exchanges from that repo fail |
+| A whole repo must be cut off | Delete the `google_service_account_iam_member` binding | Future exchanges fail; active tokens remain until expiry |
+| Suspected provider abuse | Disable/delete the pool provider | New exchanges fail; active tokens remain until expiry |
+| Contain everything | Delete the pool | Every federated identity is gone for new exchanges; active tokens remain until expiry |
+| An active token may be loose | Disable the service account or apply an IAM deny policy; revoke IAM roles | Blocks active tokens; follow Google's compromised-credential runbook |
+| SA may have other users | Disable/rotate the service account | Isolates the CI identity and blocks active tokens |
 
-Because there is no long-lived secret, revocation is authoritative and
-immediate — the next workflow run simply fails to authenticate.
+Deleting the binding stops the next token exchange, but it does not revoke a
+service-account access token that has already been minted. Those tokens are
+bearer credentials and remain valid until expiry (60 minutes by default, or up
+to 12 hours with an extended lifetime). For urgent containment, disable the
+service account or apply an IAM deny policy, then follow
+[Google's compromised-credential runbook](https://docs.cloud.google.com/docs/security/compromised-credentials#service-account-keys-and-tokens).
+IAM policy changes can also take time to propagate; verify with Audit Logs.
 
 ## Extras
 
 ### Tighten the condition further
 
-`attribute.repository` locks the repo. Add more claims for defence in depth:
+`attribute.repository` identifies the repo. The numeric IDs make that identity
+resistant to name reuse. Add more claims for defence in depth:
 
 ```hcl
+# Keep the numeric ID checks in both conditions; names can be reused.
 # Only the main branch
-attribute_condition = "assertion.repository == 'OWNER/REPO' && assertion.ref == 'refs/heads/main'"
+attribute_condition = "assertion.repository == 'OWNER/REPO' && assertion.repository_id == 'REPO_ID' && assertion.repository_owner_id == 'OWNER_ID' && assertion.ref == 'refs/heads/main'"
 
 # Only a protected GitHub Environment (best for prod)
-attribute_condition = "assertion.repository == 'OWNER/REPO' && assertion.environment == 'production'"
+attribute_condition = "assertion.repository == 'OWNER/REPO' && assertion.repository_id == 'REPO_ID' && assertion.repository_owner_id == 'OWNER_ID' && assertion.environment == 'production'"
 ```
 
 The environment variant pairs well with GitHub's required reviewers: the token
@@ -464,8 +496,8 @@ mistake structurally impossible.
 ```hcl
 locals {
   environments = {
-    dev  = { project = var.dev_project_id,  repo = "ORG/app" }
-    prod = { project = var.prod_project_id, repo = "ORG/app" }
+    dev  = { project = var.dev_project_id,  repo = "ORG/app", repo_id = "REPO_ID", owner_id = "OWNER_ID" }
+    prod = { project = var.prod_project_id, repo = "ORG/app", repo_id = "REPO_ID", owner_id = "OWNER_ID" }
   }
 }
 
@@ -483,12 +515,14 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   workload_identity_pool_provider_id = "github"
 
   attribute_mapping = {
-    "google.subject"        = "assertion.sub"
-    "attribute.repository"  = "assertion.repository"
-    "attribute.environment" = "assertion.environment"
+    "google.subject"                = "assertion.sub"
+    "attribute.repository"          = "assertion.repository"
+    "attribute.repository_id"       = "assertion.repository_id"
+    "attribute.repository_owner_id" = "assertion.repository_owner_id"
+    "attribute.environment"         = "assertion.environment"
   }
 
-  attribute_condition = "assertion.repository == '${each.value.repo}'"
+  attribute_condition = "assertion.repository == '${each.value.repo}' && assertion.repository_id == '${each.value.repo_id}' && assertion.repository_owner_id == '${each.value.owner_id}'"
 
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
@@ -509,10 +543,10 @@ what triggers GitHub's protection rules (required reviewers, wait timers, branch
 policy). It's a superset of branch pinning:
 
 ```hcl
-attribute_condition = "assertion.repository == 'ORG/REPO' && assertion.environment == 'production'"
+attribute_condition = "assertion.repository == 'ORG/REPO' && assertion.repository_id == 'REPO_ID' && assertion.repository_owner_id == 'OWNER_ID' && assertion.environment == 'production'"
 ```
 
-Narrow the IAM member to the environment-scoped subject as a second lock:
+Keep the environment pin at the provider and bind the IAM member to the repository attribute:
 
 ```hcl
 resource "google_service_account_iam_member" "wif_user" {
@@ -523,11 +557,12 @@ resource "google_service_account_iam_member" "wif_user" {
 ```
 
 `principal://` can be tighter, but only when it matches the exact subject GitHub
-presents. Since the subject now includes owner and repository IDs, the stable
-choice is to bind on `attribute.repository` and keep the environment pin in the
-provider's `attribute_condition`. The provider rejects a token without the
-`environment` claim before IAM is evaluated, so the service account still only
-accepts the protected environment.
+presents. The IAM member is repository-scoped; the environment restriction is
+enforced by the provider's `attribute_condition`. That is still an independent
+check: the provider rejects a token without the `environment` claim before IAM is
+evaluated. If you need an environment-scoped IAM member as well, map a custom
+environment attribute and bind a separate `principalSet`, but keep the provider
+condition so another repository cannot satisfy it.
 
 ### Receipt: the old subject fails, the attribute binding works
 
@@ -646,8 +681,9 @@ timestamps by hand.
 
 - **The trust path** — OIDC token → STS → SA impersonation → API call.
 - **The failure modes** — every row in the table above still applies.
-- **The revocation mechanics** — one binding revokes one repo; one pool revokes
-  everything that trusts it. Separation improves *granularity*, not mechanics.
+- **The revocation mechanics** - one binding stops future impersonation for one
+  repo; one pool stops it for everything that trusts it. Separation improves
+  *granularity*, not the lifetime of tokens already issued.
 
 The scale story is blast-radius control, not a new mechanism.
 
@@ -670,7 +706,8 @@ Old and new pools coexist indefinitely, and both are free.
 ## SLO / Security / FinOps notes
 
 - **Security:** no static credential exists; tokens expire in ~1 hour and are
-  scoped by the attribute condition. Revoking trust is deleting one IAM binding.
+  scoped by the attribute condition. Deleting one IAM binding stops future
+  impersonation; active tokens expire within their lifetime.
 - **Cost:** the token exchange, WIF, and IAM are **free** — at ~10,000 runs/day
   the exchange volume is invisible on the bill. The saving is indirect: no
   key-rotation tooling, fewer secret-scanning false positives, and no

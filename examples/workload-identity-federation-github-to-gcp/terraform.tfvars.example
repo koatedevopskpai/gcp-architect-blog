@@ -1,2 +1,4 @@
-project_id  = "YOUR_PROJECT_ID"
-github_repo = "OWNER/REPO"
+project_id                 = "YOUR_PROJECT_ID"
+github_repo                = "OWNER/REPO"
+github_repository_id       = "REPO_ID"
+github_repository_owner_id = "OWNER_ID"
