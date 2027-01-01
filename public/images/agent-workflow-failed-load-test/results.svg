@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="760" viewBox="0 0 800 760" font-family="Segoe UI, Arial, sans-serif" role="img" aria-labelledby="t">
+<title id="t">One-day Cloud Run deployment: what passed and what failed</title>
+<rect width="800" height="760" fill="#ffffff"/>
+<text x="40" y="66" font-size="34" font-weight="700" fill="#14213d">One-day Cloud Run deployment</text>
+<text x="40" y="104" font-size="22" fill="#4a5568">Illustrated summary · 31 December 2026</text>
+<rect x="40" y="136" width="720" height="62" rx="8" fill="#f4f5f7"/>
+<rect x="52" y="148" width="128" height="38" rx="6" fill="#1a6b3c"/>
+<text x="116" y="174" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">PASSED</text>
+<text x="200" y="175" font-size="23" fill="#14213d">Access without a valid token or scope refused</text>
+<rect x="40" y="210" width="720" height="62" rx="8" fill="#f4f5f7"/>
+<rect x="52" y="222" width="128" height="38" rx="6" fill="#1a6b3c"/>
+<text x="116" y="248" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">PASSED</text>
+<text x="200" y="249" font-size="23" fill="#14213d">One client could not read another's request</text>
+<rect x="40" y="284" width="720" height="62" rx="8" fill="#f4f5f7"/>
+<rect x="52" y="296" width="128" height="38" rx="6" fill="#1a6b3c"/>
+<text x="116" y="322" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">PASSED</text>
+<text x="200" y="323" font-size="23" fill="#14213d">Approval survived a restart</text>
+<rect x="40" y="358" width="720" height="62" rx="8" fill="#f4f5f7"/>
+<rect x="52" y="370" width="128" height="38" rx="6" fill="#1a6b3c"/>
+<text x="116" y="396" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">PASSED</text>
+<text x="200" y="397" font-size="23" fill="#14213d">Roll back and forward</text>
+<rect x="40" y="432" width="720" height="62" rx="8" fill="#f4f5f7"/>
+<rect x="52" y="444" width="128" height="38" rx="6" fill="#1a6b3c"/>
+<text x="116" y="470" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">PASSED</text>
+<text x="200" y="471" font-size="23" fill="#14213d">Everything destroyed the same day</text>
+<rect x="40" y="506" width="720" height="62" rx="8" fill="#f4f5f7"/>
+<rect x="52" y="518" width="128" height="38" rx="6" fill="#8a5a00"/>
+<text x="116" y="544" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">2ND TRY</text>
+<text x="200" y="545" font-size="23" fill="#14213d">Image request</text>
+<rect x="40" y="580" width="720" height="62" rx="8" fill="#f4f5f7"/>
+<rect x="52" y="592" width="128" height="38" rx="6" fill="#a4262c"/>
+<text x="116" y="618" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">FAILED</text>
+<text x="200" y="619" font-size="23" fill="#14213d">Scenario check: 20 of 21 passed</text>
+<rect x="40" y="654" width="720" height="62" rx="8" fill="#f4f5f7"/>
+<rect x="52" y="666" width="128" height="38" rx="6" fill="#a4262c"/>
+<text x="116" y="692" font-size="19" font-weight="700" fill="#ffffff" text-anchor="middle">FAILED</text>
+<text x="200" y="693" font-size="23" fill="#14213d">Load test: p95 238 s, limit 60 s</text>
+<text x="40" y="744" font-size="19" fill="#4a5568">Synthetic data. No client and no real users.</text>
+</svg>
