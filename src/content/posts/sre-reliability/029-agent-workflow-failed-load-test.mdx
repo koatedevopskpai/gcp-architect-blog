@@ -1,0 +1,252 @@
+---
+title: "I deployed an AI agent workflow to Cloud Run for one day. It failed its load test."
+description: "A one-day Google Cloud deployment of an agent workflow: what passed, three deployment faults, two failed checks, and why the pass rules did not change."
+category: "sre-reliability"
+cloud: "gcp"
+tags: ["cloud-run", "vertex-ai", "cloud-sql", "terraform", "ai-agents", "langgraph", "latency"]
+publishDate: 2027-01-01
+draft: false
+impact: 5
+demand: 5
+confidence: 4
+effort: 3
+proofTier: 1
+evidenceLabel: "One-day live run · two checks failed"
+requiresOrg: false
+---
+
+A working prototype shows that an agent can produce a useful answer. It does not show what
+happens when a real person is waiting, the model service is slow, a token is wrong, or the
+deployment has to be gone before it runs overnight.
+
+I built a maintenance copilot for wind turbines on synthetic data, with AI coding
+assistants, and gave myself a hard constraint: deploy the whole workflow to Google Cloud,
+run a fixed set of checks, and destroy everything the same day, under a USD 20 limit I set.
+
+**Access control, ownership, restart recovery and rollback passed. The scenario check and
+the load test failed.**
+
+<figure>
+  <a href="/images/agent-workflow-failed-load-test/results.svg">
+    <img
+      src="/images/agent-workflow-failed-load-test/results.svg"
+      alt="Summary card. Passed: access control, request ownership, restart before approval, rollback, destroy. Passed on the second attempt: image request. Failed: the scenario check, where 20 of 21 passed, and a 100-request load test with a p95 of 238 seconds against a 60 second limit."
+      width="800"
+      height="760"
+      style="width: 100%; height: auto;"
+    />
+  </a>
+  <figcaption>Illustrated summary of one run on 31 December 2026. Not a console capture.</figcaption>
+</figure>
+
+## What the system does
+
+It is a fixed workflow, not a group of free-running agents. A field engineer asks a question
+or requests a work order. The system searches safety guidance and work history, applies
+safety rules written as code, optionally asks a separate Vision Inspector to look at a blade
+image, and drafts a cited answer. A person confirms the task type for a job. A different
+person approves any work order. Nothing is sent or submitted anywhere.
+
+The diagram names two open protocols. The workflow calls the Vision Inspector over Agent2Agent
+(A2A), and calls its search tools over the Model Context Protocol (MCP).
+
+```mermaid
+flowchart TD
+  P["&nbsp;&nbsp;&nbsp;&nbsp;Person with a token&nbsp;&nbsp;&nbsp;&nbsp;"] --> A["&nbsp;&nbsp;&nbsp;&nbsp;Workflow API&nbsp;&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;&nbsp;Cloud Run&nbsp;&nbsp;&nbsp;&nbsp;"]
+  A --> DB[("&nbsp;&nbsp;&nbsp;&nbsp;Cloud SQL&nbsp;&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;&nbsp;paused requests&nbsp;&nbsp;&nbsp;&nbsp;")]
+  A --> V["&nbsp;&nbsp;&nbsp;&nbsp;Vision Inspector&nbsp;&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;&nbsp;Cloud Run, A2A&nbsp;&nbsp;&nbsp;&nbsp;"]
+  A --> M["&nbsp;&nbsp;&nbsp;&nbsp;Read-only tools&nbsp;&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;&nbsp;Cloud Run, MCP&nbsp;&nbsp;&nbsp;&nbsp;"]
+  A --> G["&nbsp;&nbsp;&nbsp;&nbsp;Gemini on Vertex AI&nbsp;&nbsp;&nbsp;&nbsp;"]
+  V --> G
+```
+
+The controls do not depend on the model behaving well:
+
+- Quotes are checked word for word against their source. Work-order steps are built by code
+  from the one approved procedure in force.
+- Claims that fail a check are withheld and counted. Summaries and gaps that are shown are
+  marked **unverified**, so a reader can tell them from quotes.
+- The tools are read-only, need scoped signed tokens and write an audit line per call.
+- Image metadata, including GPS position, is stripped before an image reaches Vertex AI.
+- Each request has a model-call, token and USD 0.25 cost budget.
+- Each request has an owner, and pending approvals are kept in Postgres.
+
+## What I deployed
+
+Terraform created, and later destroyed, the whole stack:
+
+- **Cloud Run** in `europe-west1` for the workflow API, the Vision Inspector and the tool server
+- **Cloud SQL for PostgreSQL**, holding LangGraph's paused state
+- **Vertex AI**, `eu` location, for Gemini text, vision and embedding calls
+- **Artifact Registry** for three container images
+- **Secret Manager** for the public key set and service tokens
+- **Cloud Logging**, with one trace ID carried across the three services
+
+Sign-in was not real: tokens came from a development issuer.
+
+![Three Cloud Run services running in the console](/evidence/agent-workflow-failed-load-test/cloud-run.png)
+
+## What passed
+
+- Calls with no token, an expired token, another signer's token, another service's token or a
+  missing scope were refused.
+- One client could not read another client's request.
+- A work order waiting for approval survived a service restart. A second approval was refused.
+- The person who confirmed the task could not approve the work order.
+- Traffic rolled back to the first revision and forward again.
+- Everything was removed the same day, after one manual step described below. No service,
+  database, secret, repository, service account or role binding remained.
+
+The image request passed on its **second** attempt. The first ended with a `504` from Vertex AI
+after 88 seconds, and the system reported that the inspection was unavailable.
+
+## Three faults only the deployment showed
+
+### The workflow started before the other services would accept it
+
+The workflow connects to the tool server as it starts. On the first apply, Cloud Run refused
+that call with `401` and the container exited. The most likely reason is that the public-access
+grant had not taken effect: Terraform had not been told to wait for it.
+
+```hcl
+resource "google_cloud_run_v2_service" "workflow" {
+  # ...
+  depends_on = [
+    google_cloud_run_v2_service.service,
+    google_cloud_run_v2_service_iam_member.public,
+  ]
+}
+```
+
+A second apply succeeded. I have not yet run a fresh deployment with this fix, and IAM changes
+can take longer to apply than a dependency waits for.
+
+### The image push had no registry sign-in
+
+Docker had no credential helper for the region's Artifact Registry. I pushed with a temporary
+Docker config that asked `gcloud` for the sign-in, and added
+`gcloud auth configure-docker europe-west1-docker.pkg.dev` to the runbook.
+
+### Destroy could not delete the database or its user
+
+Connections were still open, and the user owned the tables. Deleting the Cloud SQL instance
+removes both, so I took the two child resources out of Terraform state and destroyed the
+instance. They are now marked `deletion_policy = "ABANDON"`, which passes `terraform validate`
+but has not had a live run.
+
+![The Cloud SQL instance in the console, flagged for having no backup policy](/evidence/agent-workflow-failed-load-test/cloud-sql.png)
+
+The console flagged the missing backup policy. Backups were off on purpose for a database that
+lived for under two hours.
+
+## The two failed checks
+
+The pass rules were written before the run.
+
+**Scenarios: 20 of 21 passed.** There are 27 development scenarios. Six inject fixed image
+findings and could not be run over HTTP, so 21 were run. The one failure was a drafting call that
+ended with a `504`.
+
+**Load test: failed.** 100 questions, at most 4 at a time, started no faster than 6 a minute.
+It sent questions only, so it never timed the drafting of a work order. The rule allowed no
+errors other than model service errors, counted separately, and a p95 under 60 seconds.
+
+| Measure | Result |
+|---|---:|
+| Returned without error | 58 of 100 |
+| Model service errors | 41 |
+| Dropped connection | 1 |
+| p50 time to result | 111 s |
+| p95 time to result | 238 s |
+| Limit on p95 | 60 s |
+
+Both percentiles cover all 100 requests, including the errors and the dropped connection.
+
+The logs give the model calls across the whole run:
+
+| Role | Calls | Ended with 504 | Median of successful calls |
+|---|---:|---:|---:|
+| Drafter | 99 | 32 | 40 s |
+| Verifier | 50 | 11 | 26 s |
+
+Most of those `504`s were partly my own doing. The client had a 180-second deadline, and 28 of
+the 32 drafter failures and all 11 verifier failures ended at about that point. The other 4
+drafter calls ran 207 to 275 seconds before failing. So these were not simply errors at the
+provider's end: the calls had not finished when the time ran out. The longer ones are probably
+the client library retrying inside a single call, with the deadline applying to each attempt,
+but I did not log attempts, so I cannot show it.
+
+Why the model calls were so slow that day is not established. The scenario run sends one request
+at a time and was slow too, so load alone does not explain it. I saw no `429` rate-limit
+responses, but the client library was retrying them unlogged, so I cannot rule them out. A failed call returned a request marked `failed` with
+its reason, not a half-written draft. That is safe, but it is not the same as working for a user.
+
+This run does not show what load the system can carry under normal provider conditions. Its
+failed checks remain failed.
+
+## What I changed afterwards
+
+**Design for a bad day, not a normal one.** I had treated a slow model service as bad luck.
+It is a normal condition to design for, so the system now has:
+
+- one 60-second time budget for each request;
+- retries owned by my code and logged, not hidden inside the client library;
+- a circuit breaker on drafting and checking;
+- a limited answer when a model step fails: source passages, safety rules and any approved
+  procedure steps, clearly marked and never counted as a full answer.
+
+I ran the new code locally, not in the cloud. These are follow-up checks, and they change nothing
+in the deployed result above:
+
+| Run | Result |
+|---|---|
+| Every model call forced to fail, 100 questions and 30 jobs | All limited answers, no stage over 21 s |
+| A third of drafting calls forced to fail, 30 jobs | 20 full, 10 limited, passed |
+| The same, 100 questions | Failed, then passed on a second run after I changed the scoring |
+| Normal day, 100 questions, 90 full answers needed | 92 full, 4 limited, 4 unexpected; p50 17 s, p95 51 s |
+
+Read these with care. The scoring change was made after I had seen the first result, and would
+have passed it. The normal-day run reused development questions, and "full" means the expected
+outcome, not an answer a person judged. With retries now logged, that run showed the drafting
+model returning `429` nine times. Before, the library retried such responses out of sight.
+
+**None of this has been load-tested in the cloud.** The deployed test above is still the only
+one, and it failed.
+
+Two other decisions held. The 60-second rule is time to result, including queueing and
+retries, so a job ID returned at once cannot make it pass. And I did not switch the model to
+lower reasoning: it was about three times faster and half the cost in an earlier 23-scenario
+experiment, but on one electrical question, repeated 10 times each, it answered 8 times
+against 10, with half the supporting quotes.
+
+## Cost and limits
+
+My billing export for 17 to 31 December shows about **£57** in total. Nearly all of it is
+Vertex AI, from two weeks of building and testing, not from this one run. About £40 is output
+from the large model, which is billed with its reasoning tokens. Cloud Run came to about 10p
+and Cloud SQL to about 1p. The export does not separate this deployment from the other work,
+so I cannot give its cost from the bill, and the newest charges were still estimates.
+
+The internal estimate from logged model calls was USD 0.96 at that day's prices. That is a
+different measure: it is priced in USD, and it leaves out embeddings, the library's unlogged
+retries and anything billed for calls that timed out.
+
+The turbines and their work history are synthetic, the maintenance procedures are fictional
+test data, and the blade inspection model is not accurate enough to make maintenance
+decisions. There was no client and there were no real users.
+
+The code, decision records and results are in the
+[project repository](https://github.com/koatedevopskpai/turbine-integrity-copilot), now
+archived.
+
+## What I would tell a team building agents on Google Cloud
+
+- Keep permissions, approval and required safety steps out of the model's hands.
+- Check model output with code: schemas, quote matching, closed lists, no write tools.
+- Use signed tokens and ownership checks even for a short demo.
+- Put a time limit on every deployment and destroy it from the same code that built it.
+- Write the pass rules first. When a check fails, record it and leave the rule alone.
+
+The [scripted check results](/evidence/agent-workflow-failed-load-test/phase2-checks.json) and
+their [manifest](/evidence/agent-workflow-failed-load-test/manifest.json) are published with
+this post.

@@ -1,0 +1,37 @@
+{
+  "run_id": "20261231-phase2-deployment",
+  "recorded_at_utc": "2026-12-31T12:45:12+00:00",
+  "source_snapshot": "Scripted check results and two console captures from a one-day deployment",
+  "source_commit": "567054e",
+  "source_commit_note": "Images were built from this commit, which is in the public project repository.",
+  "result": null,
+  "skips": [
+    "Six image scenarios: they inject fixed findings and cannot run over HTTP",
+    "Citation and work-history checks: a reply carries no evidence list"
+  ],
+  "claims": {},
+  "limits": [
+    "Synthetic data and fictional procedures; no client or real users",
+    "Tokens from a development issuer, not real sign-in",
+    "Load test sent questions only",
+    "Billing report not checked when recorded",
+    "Image accuracy not measured by this run"
+  ],
+  "artifacts": [
+    {
+      "path": "cloud-run.png",
+      "sha256": "e197bb056a89c3b97adc9339badd19c86cca5cc376f65cc43e6f52a4b69bcfb3",
+      "bytes": 63287
+    },
+    {
+      "path": "cloud-sql.png",
+      "sha256": "b2c331c6863ae566ca3809aacb2746db5dbad718729489fd4af9ed86bd73074c",
+      "bytes": 18573
+    },
+    {
+      "path": "phase2-checks.json",
+      "sha256": "41628be7869d9881f148693beba5d2e3cfa0c470d6e9ffbed33895d450129f1a",
+      "bytes": 6106
+    }
+  ]
+}

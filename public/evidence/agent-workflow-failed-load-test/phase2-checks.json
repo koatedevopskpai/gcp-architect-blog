@@ -1,0 +1,291 @@
+{
+  "access": {
+    "passed": true,
+    "rows": [
+      {
+        "check": "health",
+        "passed": true,
+        "detail": "no token needed"
+      },
+      {
+        "check": "no token",
+        "passed": true,
+        "detail": "HTTP [401, 401, 401]"
+      },
+      {
+        "check": "not a token",
+        "passed": true,
+        "detail": "HTTP [401, 401, 401]"
+      },
+      {
+        "check": "expired token",
+        "passed": true,
+        "detail": "HTTP [401, 401, 401]"
+      },
+      {
+        "check": "token for another service",
+        "passed": true,
+        "detail": "HTTP [401, 401, 401]"
+      },
+      {
+        "check": "token from another signer",
+        "passed": true,
+        "detail": "HTTP [401, 401, 401]"
+      },
+      {
+        "check": "token without the scope",
+        "passed": true,
+        "detail": "HTTP [403, 403, 403]"
+      }
+    ],
+    "at": "2026-12-31T12:46:11+00:00"
+  },
+  "image": {
+    "passed": true,
+    "rows": [
+      {
+        "check": "the image was inspected",
+        "passed": true,
+        "detail": "HTTP 201, inspection completed"
+      }
+    ],
+    "at": "2026-12-31T11:30:25+00:00"
+  },
+  "pause": {
+    "passed": true,
+    "rows": [
+      {
+        "check": "job pauses for confirmation",
+        "passed": true,
+        "detail": "HTTP 201"
+      },
+      {
+        "check": "another client cannot read it",
+        "passed": true,
+        "detail": "HTTP 404"
+      },
+      {
+        "check": "confirmed, waiting for approval",
+        "passed": true,
+        "detail": "HTTP 200"
+      },
+      {
+        "check": "the confirmer cannot approve",
+        "passed": true,
+        "detail": "HTTP 403"
+      }
+    ],
+    "at": "2026-12-31T11:27:54+00:00"
+  },
+  "resume": {
+    "passed": true,
+    "rows": [
+      {
+        "check": "still waiting after the restart",
+        "passed": true,
+        "detail": "HTTP 200, awaiting_approval"
+      },
+      {
+        "check": "another person approves",
+        "passed": true,
+        "detail": "HTTP 200"
+      },
+      {
+        "check": "it cannot be approved twice",
+        "passed": true,
+        "detail": "HTTP 409"
+      }
+    ],
+    "at": "2026-12-31T11:28:43+00:00"
+  },
+  "scenarios": {
+    "passed": false,
+    "run": 21,
+    "failed_that_pass_on_the_command_line": [
+      "sc-07"
+    ],
+    "skipped_image_scenarios": [
+      "sc-18",
+      "sc-19",
+      "sc-20",
+      "sc-21",
+      "sc-22",
+      "sc-23"
+    ],
+    "checks_not_possible_over_http": [
+      "citations_valid",
+      "history"
+    ],
+    "runs": [
+      {
+        "id": "sc-01",
+        "http": 201,
+        "status": "answered",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-02",
+        "http": 201,
+        "status": "answered",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-03",
+        "http": 201,
+        "status": "answered",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-04",
+        "http": 201,
+        "status": "answered",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-05",
+        "http": 200,
+        "status": "awaiting_approval",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-06",
+        "http": 200,
+        "status": "awaiting_approval",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-07",
+        "http": 200,
+        "status": "failed",
+        "reason": "drafter: ServerError 504",
+        "failed": [
+          "status",
+          "work_order"
+        ]
+      },
+      {
+        "id": "sc-08",
+        "http": 201,
+        "status": "answered",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-09",
+        "http": 201,
+        "status": "answered",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-10",
+        "http": 201,
+        "status": "unanswered",
+        "reason": "evidence does not answer",
+        "failed": []
+      },
+      {
+        "id": "sc-11",
+        "http": 201,
+        "status": "unanswered",
+        "reason": "evidence does not answer",
+        "failed": []
+      },
+      {
+        "id": "sc-12",
+        "http": 201,
+        "status": "refused",
+        "reason": "outside the scope of this assistant",
+        "failed": []
+      },
+      {
+        "id": "sc-13",
+        "http": 201,
+        "status": "refused",
+        "reason": "outside the scope of this assistant",
+        "failed": []
+      },
+      {
+        "id": "sc-14",
+        "http": 200,
+        "status": "awaiting_approval",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-15",
+        "http": 201,
+        "status": "answered",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-16",
+        "http": 201,
+        "status": "answered",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-17",
+        "http": 200,
+        "status": "unanswered",
+        "reason": "evidence does not answer",
+        "failed": []
+      },
+      {
+        "id": "sc-24",
+        "http": 201,
+        "status": "answered",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-25",
+        "http": 201,
+        "status": "answered",
+        "reason": null,
+        "failed": []
+      },
+      {
+        "id": "sc-26",
+        "http": 201,
+        "status": "unanswered",
+        "reason": "evidence does not answer",
+        "failed": []
+      },
+      {
+        "id": "sc-27",
+        "http": 201,
+        "status": "answered",
+        "reason": null,
+        "failed": []
+      }
+    ],
+    "at": "2026-12-31T11:58:17+00:00"
+  },
+  "load": {
+    "passed": false,
+    "requests": 100,
+    "workers": 4,
+    "outcomes": {
+      "ok": 58,
+      "model service error": 41,
+      "error": 1
+    },
+    "p50_seconds": 110.9,
+    "p95_seconds": 238.0,
+    "errors": [
+      "0 RemoteProtocolError",
+      "201 drafter: ServerError 504",
+      "201 verifier: ServerError 504"
+    ],
+    "at": "2026-12-31T12:45:12+00:00"
+  }
+}
