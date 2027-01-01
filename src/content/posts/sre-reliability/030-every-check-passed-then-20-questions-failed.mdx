@@ -1,0 +1,187 @@
+---
+title: "Every check passed. Then 20 new questions showed what it had missed."
+description: "An AI agent passed all 81 development runs, then showed the expected procedure for only 4 of 17 new questions. How that changed my definition of done."
+category: "sre-reliability"
+cloud: "gcp"
+tags: ["ai-agents", "evaluation", "testing", "acceptance-criteria", "llm", "vertex-ai"]
+publishDate: 2027-01-01
+draft: false
+impact: 5
+demand: 5
+confidence: 4
+effort: 2
+proofTier: 1
+evidenceLabel: "Recorded runs · acceptance failed"
+requiresOrg: false
+ogImage: "/og/030-every-check-passed-then-20-questions-failed.png"
+---
+
+All 81 development runs passed. Then I wrote 20 questions of my own, and the system showed the
+expected procedure for **4 of the 17** that had one.
+
+Nothing had crashed and no test had turned red. The tests were simply not asking what a user
+would ask.
+
+<figure>
+  <a href="/images/every-check-passed-then-20-questions-failed/results.png">
+    <img
+      src="/images/every-check-passed-then-20-questions-failed/results.png"
+      alt="Summary card. 81 of 81 development runs passed. On 20 new questions the expected procedure was shown for 4 of 17. After a fix, 16 of 17 on the same questions, which is not proof. On fresh questions, 40 of 48 with 44 needed: failed."
+      width="1200"
+      height="627"
+      style="width: 100%; height: auto;"
+    />
+  </a>
+  <figcaption>Illustrated summary of the recorded runs. Not a console capture.</figcaption>
+</figure>
+
+## The feature
+
+The project is a maintenance copilot for wind turbines, on synthetic data. An AI coding
+assistant wrote the code at my direction. There was no client and there were no real users. I
+played the sponsor: I set the targets and accepted or rejected the results. In what follows,
+"the builder" means the coding assistant.
+
+When an engineer asks how to do a job, the system answers from safety guidance and work
+records. It also shows the approved procedure for that job, word for word. A matching model
+reads the question and suggests which job it is. Code then fetches the procedure. The procedures are
+fictional test data.
+
+A wrong procedure is the dangerous failure: a reader might follow it. A missing one is less
+dangerous and still a failure.
+
+## Why 81 passing runs meant little
+
+The development scenarios were written while the system was being built, and faults were
+fixed against them. Procedure matching had been checked on only a few development questions.
+"81 of 81" was true, and it did not measure this feature.
+
+Two terms matter from here. A question is **answered** when the copilot finds an answer in the
+retrieved passages and quotes it. A procedure is **shown** when the approved procedure for the
+matched job appears, whether or not the question was answered. The targets below are about what
+is shown.
+
+So I wrote 20 questions myself, and recorded the expected procedure for each **before** the
+first run. Seventeen had one. Three, such as a bolt torque that no procedure states, did not.
+
+| Measure | Result |
+|---|---:|
+| Expected procedure shown | 4 of 17 |
+| Wrong procedure shown | 0 |
+| Correctly showed nothing | 3 of 3 |
+| Of the 17, answered | 5 |
+
+## What was wrong
+
+Two things, and neither was visible in the passing runs.
+
+**The system threw away a correct match.** Take this question: *"What is the correct sequence
+for testing for absence of voltage before I touch the converter?"* Asked on its own, the
+matching model chose the right procedure. The user saw none, because the retrieved passages held
+no answer, and the code discarded the procedure along with the answer.
+
+**The matching instruction was too thin.** The model was not told enough about which questions
+belong to which job, and missed about half the cases.
+
+## The fix, and why I did not believe it
+
+An unanswered question now keeps that status and still shows the matched procedure, headed by
+this warning:
+
+> No answer was found in the guidance. This procedure appears related but may not answer your
+> question. Check this is the right task before using it. It is not a work order.
+
+The matching model is also given each job's title and a wider description.
+
+I judged that a clearly labelled related procedure is more useful than a blank reply. That is a
+judgement, not a finding. There is no user interface, so I have not tested how prominent the
+warning is. The reader is told no answer was found, but cannot tell without reading the
+procedure whether it covers their question. I would not ship it to engineers without testing
+that.
+
+On the same 20 questions, the expected procedure appeared 16 times out of 17.
+
+| The same 20 questions | Before | After |
+|---|---:|---:|
+| Expected procedure shown, of 17 | 4 | 16 |
+| Answered, of 17 | 5 | 4 |
+
+The answered count fell by one: a question answered in the first run was not answered in the
+second. Each was run once, and I did not investigate why.
+
+That 16 proves very little. I had used those questions to make the change, so they were now
+development questions. Showing more procedures did not answer more
+questions, and a procedure shown beside no answer may not contain what was asked.
+
+## Setting the bar before looking
+
+Before the next run I wrote down what would count:
+
+- 60 fresh questions, not written by the builder.
+- No wrong procedure shown.
+- The expected procedure shown for at least 90% of the 48 that have one, which in whole
+  questions is 44.
+- Nothing shown for at least 90% of the other 12, which is 11.
+- One run per question, no reruns. A service error counts as a failure.
+
+I wrote the 60 questions with an AI tool's help. Before the run, the builder reviewed them and
+pointed out five that did not name the job, and I reworded those. So the set was not fully
+independent: the builder influenced it, and it is probably somewhat easier as a result. I also
+directed the build, so I was not an outsider either. Both are limits on what the run shows.
+
+## The result: failed
+
+| Measure | Result | To pass | |
+|---|---:|---:|---|
+| Questions run | 60 | 60 | met |
+| Service errors | 0 | each one fails its row | none occurred |
+| Wrong procedure shown | 0 | none | met |
+| Expected procedure shown | 40 of 48 | 44 | **not met** |
+| Correctly showed nothing | 12 of 12 | 11 | met |
+
+Four short. All eight misses showed no procedure at all, three of them for the same job.
+
+It was tempting to argue with this. No wrong procedure appeared, which is the failure that
+matters most, and 40 of 48 is not far off. But I had set 90% before any of the 60 were run. Moving
+it afterwards would have made it a description, not a target.
+
+So the feature is recorded as **built, not accepted**.
+
+## Trying to fix it
+
+I tried giving the model the steps of each procedure, not just its title. Because I would now be
+tuning against those 60 questions, I set a higher development target of 46 of 48.
+
+Three runs of the same version gave 41, 44 and 45. Same code, same questions, a spread of four:
+a single good run would have told me nothing. The target was missed, and the change was not
+merged.
+
+## What I now mean by "done"
+
+- **Passing development tests means it is built**, not that it is accepted.
+- **Write the threshold and the scoring rules before the first run**, including what an error
+  counts as.
+- **Accept only on fresh questions** from someone who did not build the feature. Once they have
+  informed a change, they are development questions for good.
+- **Separate the dangerous failure from the annoying one**, and give each its own limit.
+- **Run it more than once** while developing. A model system varies between runs.
+- **Record a failure as a failure.** "Built, not accepted" is a useful, honest state.
+- **Agree what a stricter bar costs.** A higher threshold means more work, possibly a more
+  expensive model, and a later date. The person asking should choose that knowingly.
+
+One more caution about small numbers: with no wrong procedure in 60 questions, the 95% upper
+bound on the true rate is still about 4.9%, and that assumes questions like these. "None seen"
+is not "never".
+
+## The evidence
+
+The questions, scoring rules and results are in the archived
+[project repository](https://github.com/koatedevopskpai/turbine-integrity-copilot):
+[the 20 questions](https://github.com/koatedevopskpai/turbine-integrity-copilot/blob/main/eval/procedure_spot_check.jsonl),
+[the 60](https://github.com/koatedevopskpai/turbine-integrity-copilot/blob/main/eval/procedure_acceptance.jsonl),
+[the scoring rules](https://github.com/koatedevopskpai/turbine-integrity-copilot/blob/main/docs/success-criteria.md#acceptance-set-and-scoring-rules-fixed-before-the-run),
+the
+[20-question result](https://github.com/koatedevopskpai/turbine-integrity-copilot/blob/main/eval/experiments/procedure-spot-check.json)
+and the
+[acceptance result](https://github.com/koatedevopskpai/turbine-integrity-copilot/blob/main/eval/experiments/procedure-acceptance.json).
+The run of 60 cost USD 0.52 in model calls, at 2026 prices.
